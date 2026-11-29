@@ -1,0 +1,28 @@
+# Processing build output
+.processing-build/
+*.class
+
+# Sketch output
+VaseDesigner/exports/*
+!VaseDesigner/exports/.gitkeep
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local agent scratch
+.freebuff/
+.cloud-attachments/
+
+# Agent skills (tooling, not part of the deliverable)
+skills/
+.claude/
