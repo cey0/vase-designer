@@ -2,7 +2,7 @@
 
 > Status of this workspace: the repository exists (branch `main`, initial commit
 > `85be8d8`) and tracks `origin` → `https://github.com/cey0/vase-designer`
-> (private). The workflow below applies from now on. `skills/` and `.claude/`
+> (public). The workflow below applies from now on. `skills/` and `.claude/`
 > are local agent tooling and stay untracked.
 
 ## 1. First-time setup (already done)
