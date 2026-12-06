@@ -10,10 +10,16 @@ ShapeParameters params;
 ShapeGenerator generator;
 ModelBuilder builder;
 GuiController gui;
+ControlWindow controlWindow;
+boolean compactControls = false;
+int layoutWidth, layoutHeight;
+int builtRevision = -1;
+float modelDiameter;
 StlExporter exporter;
 Quaternion camera;
 
 PGraphics planImage;
+PShape polygonPreview;
 
 HashMap<Integer, PFont> fontCache = new HashMap<Integer, PFont>();
 
@@ -49,7 +55,6 @@ int dragLastY = 0;
 
 int viewWidth;
 
-boolean rebuildPending = false;
 
 String statusText = "Mesh ready";
 int statusTone = 0;  // 0 ready, 1 rebuilding, 2 saved, 3 error
@@ -70,6 +75,7 @@ void settings() {
 }
 
 void setup() {
+  surface.setResizable(true);
   surface.setTitle("VaseDesigner - Project 9: From Virtual to Real");
 
   params = new ShapeParameters();
@@ -80,14 +86,15 @@ void setup() {
 
   ControlP5 cp5 = new ControlP5(this);
   gui = new GuiController(this, cp5, params, ui(11));
-  viewWidth = gui.panelX;
+  controlWindow = new ControlWindow(gui);
+  updateLayout();
 
   planImage = createGraphics(gui.planSize, gui.planSize, JAVA2D);
 
   rebuildMesh();
   resetView();
 
-    selfTestMode = System.getenv("VD_SELFTEST") != null;
+  selfTestMode = System.getenv("VD_SELFTEST") != null;
   String shot = System.getenv("VD_SHOT");
   if (shot != null && shot.trim().length() > 0) {
     shotMode = true;
@@ -102,31 +109,24 @@ void setup() {
 }
 
 void draw() {
-  boolean changed = pollGui();
-
-  if (rebuildPending) {
-    rebuildMesh();
-    rebuildPending = false;
-    statusText = "Mesh ready";
-    statusTone = 0;
+  controlWindow.applyInput();
+  if (layoutWidth != width || layoutHeight != height) {
+    updateLayout();
   }
-
-  if (changed) {
-    statusText = "Rebuilding";
-    statusTone = 1;
-    rebuildPending = true;
-  }
+  applyGuiActions();
 
   background(30, 30, 30);
   noLights();
   camera();
-  drawModelScene();
+  if (viewWidth > 0) drawModelScene();
   // Lights belong to the model only. Without this the dock, the bars and the
   // plan get shaded by the 3D lights and go dark as soon as the camera moves.
   noLights();
   drawChrome();
-  gui.draw();
-  drawPlanInset();
+  if (gui.visible) {
+    gui.draw();
+    if (gui.planDisplaySize >= 48) drawPlanInset();
+  }
   drawOverlay();
 
   if (shotMode && frameCount >= shotFrame) {
@@ -141,28 +141,46 @@ void draw() {
   }
 }
 
-boolean pollGui() {
-  boolean changed = gui.poll();
+void updateLayout() {
+  layoutWidth = width;
+  layoutHeight = height;
+  boolean compact = width < 720;
+  boolean showControls = !controlWindow.detached && (!compact || compactControls);
+  gui.layout(showControls, compact);
+  viewWidth = showControls ? gui.panelX : width;
+}
 
-  if (gui.exportRequested) {
-    gui.exportRequested = false;
-    doExport();
-  }
+void applyGuiActions() {
   if (gui.resetParamsRequested) {
     gui.resetParamsRequested = false;
     params.resetDefaults();
     gui.syncFromParams();
-    changed = true;
+    controlWindow.syncFromGui();
   }
   if (gui.resetViewRequested) {
     gui.resetViewRequested = false;
     resetView();
   }
-  return changed;
+  if (builtRevision != params.revision) {
+    rebuildMesh();
+    statusText = "Mesh ready";
+    statusTone = 0;
+  }
+  if (gui.exportRequested) {
+    gui.exportRequested = false;
+    doExport();
+  }
 }
 
 void rebuildMesh() {
   builder.rebuild();
+  builtRevision = params.revision;
+  float radius = 0;
+  for (PVector[] ring : builder.outerRings) {
+    for (PVector p : ring) radius = max(radius, sqrt(p.x * p.x + p.y * p.y));
+  }
+  modelDiameter = 2 * radius;
+  polygonPreview = params.baseShape == 0 ? null : buildPolygonPreview();
   rebuildPlanImage();
 }
 
@@ -178,7 +196,10 @@ void drawModelScene() {
               m[4], m[5], m[6], m[7],
               m[8], m[9], m[10], m[11],
               m[12], m[13], m[14], m[15]);
-  scale(zoomFactor * MODEL_PIXELS_PER_MM);
+  float modelExtent = sqrt(sq(modelDiameter) + sq(params.heightMm));
+  float available = min(viewWidth, height - gui.chromeTop - gui.chromeBottom);
+  float fitScale = min(MODEL_PIXELS_PER_MM, max(1, available) * 0.84f / modelExtent);
+  scale(zoomFactor * fitScale);
   rotateX(HALF_PI);
   translate(0, 0, -params.heightMm * 0.5f);
   drawModel();
@@ -196,6 +217,11 @@ void drawModel() {
   // Light travelling upwards: the flat base is a closed surface, but without
   // this light it renders black and reads as a hole when seen from below.
   directionalLight(126, 136, 154, 0.2f, -0.25f, 1);
+
+  if (polygonPreview != null) {
+    shape(polygonPreview);
+    return;
+  }
 
   int rings = builder.ringCount;
   int segs = builder.segmentCount;
@@ -241,6 +267,22 @@ void drawModel() {
   endShape();
 }
 
+PShape buildPolygonPreview() {
+  PShape preview = createShape();
+  preview.beginShape(TRIANGLES);
+  preview.noStroke();
+  preview.fill(196, 199, 205);
+  for (Triangle facet : builder.soup.triangles) {
+    PVector n = facet.normal();
+    preview.normal(n.x, n.y, n.z);
+    preview.vertex(facet.a.x, facet.a.y, facet.a.z);
+    preview.vertex(facet.b.x, facet.b.y, facet.b.z);
+    preview.vertex(facet.c.x, facet.c.y, facet.c.z);
+  }
+  preview.endShape();
+  return preview;
+}
+
 void outerVertex(int i, int j) {
   PVector v = builder.outerRings[i][j];
   float r = sqrt(v.x * v.x + v.y * v.y);
@@ -278,8 +320,7 @@ void innerVertex(int i, int j) {
 }
 
 void rebuildPlanImage() {
-  float maxR = max(generator.maxOutlineRadius(), params.topRadiusMm);
-  maxR = max(maxR, 1.0f);
+  float maxR = max(modelDiameter * 0.5f, 1.0f);
   float scalePlan = (planImage.width * 0.5f - 16) / maxR;
 
   planImage.beginDraw();
@@ -291,38 +332,34 @@ void rebuildPlanImage() {
   planImage.strokeWeight(1);
   planImage.ellipse(0, 0, 2 * maxR * scalePlan, 2 * maxR * scalePlan);
 
-  ArrayList<PVector> outline = generator.outline2D();
+  int lip = builder.ringCount - 1;
+  planImage.stroke(126, 128, 134);
+  planImage.strokeWeight(1.1f);
+  drawPlanRing(builder.outerRings[0], scalePlan);
+  drawPlanRing(builder.innerRings[lip], scalePlan);
   planImage.stroke(214, 216, 220);
   planImage.strokeWeight(1.4f);
+  drawPlanRing(builder.outerRings[lip], scalePlan);
+  planImage.endDraw();
+}
+
+void drawPlanRing(PVector[] ring, float scalePlan) {
   planImage.beginShape();
-  for (PVector p : outline) {
-    planImage.vertex(p.x * scalePlan, p.y * scalePlan);
+  for (PVector v : ring) {
+    planImage.vertex(v.x * scalePlan, v.y * scalePlan);
   }
   planImage.endShape(CLOSE);
-
-  if (builder.innerRings != null) {
-    planImage.stroke(126, 128, 134);
-    planImage.strokeWeight(1.1f);
-    planImage.beginShape();
-    int lastRing = builder.ringCount - 1;
-    for (int j = 0; j < builder.segmentCount; j++) {
-      PVector v = builder.innerRings[lastRing][j];
-      planImage.vertex(v.x * scalePlan, v.y * scalePlan);
-    }
-    planImage.endShape(CLOSE);
-  }
-  planImage.endDraw();
 }
 
 // Plan thumbnail, docked under the properties column with its own header.
 void drawPlanInset() {
   hint(DISABLE_DEPTH_TEST);
   camera();
-  image(planImage, gui.planX, gui.planY);
+  image(planImage, gui.planX, gui.planY, gui.planDisplaySize, gui.planDisplaySize);
   noFill();
   stroke(30, 30, 30);
   strokeWeight(1);
-  rect(gui.planX + 0.5f, gui.planY + 0.5f, gui.planSize, gui.planSize);
+  rect(gui.planX + 0.5f, gui.planY + 0.5f, gui.planDisplaySize, gui.planDisplaySize);
   noStroke();
   hint(ENABLE_DEPTH_TEST);
 }
@@ -356,19 +393,31 @@ void drawOverlay() {
   fill(138, 140, 146);
   textFont(ui(11));
   textAlign(RIGHT, BASELINE);
-  text("Project 9 — From Virtual to Real", width - 16, 22);
+  fill(62);
+  rect(width - 142, 4, 134, 26, 4);
+  fill(226);
+  String windowAction = controlWindow.detached ? "Gabungkan kontrol" : "Pisahkan kontrol";
+  text(windowAction, width - 16, 22);
+  if (width < 720 && !controlWindow.detached) {
+    fill(62);
+    rect(width - 224, 4, 74, 26, 4);
+    fill(226);
+    text(compactControls ? "Preview" : "Kontrol", width - 160, 22);
+  }
 
   textAlign(LEFT, BASELINE);
   fill(statusColor());
-  text(statusText, 16, height - 9);
+  textAlign(LEFT, TOP);
+  text(statusText, 16, height - 21, max(1, width - 32), 16);
+  textAlign(LEFT, BASELINE);
 
   textAlign(CENTER, BASELINE);
   fill(120, 122, 128);
-  text("drag to orbit   ·   scroll to zoom", viewWidth * 0.5f, height - 9);
+  if (width >= 1080) text("drag to orbit   ·   scroll to zoom", viewWidth * 0.5f, height - 9);
 
   textAlign(RIGHT, BASELINE);
   fill(138, 140, 146);
-  text(builder.triangleCount() + " tris  ·  "
+  if (width >= 1080) text(builder.triangleCount() + " tris  ·  "
     + (builder.badEdgeCount() == 0 ? "watertight" : "not watertight") + "  ·  "
     + nf((float) builder.volumeMm3() / 1000.0f, 1, 1) + " cm³  ·  rev " + params.revision
     + "  ·  " + nf(zoomFactor * 100, 1, 0) + "%", width - 16, height - 9);
@@ -387,6 +436,16 @@ color statusColor() {
 // ---------------------------------------------------------------- interaction
 
 void mousePressed() {
+  if (mouseY < gui.chromeTop) {
+    if (mouseButton == LEFT && mouseX >= width - 142) {
+      controlWindow.setDetached(!controlWindow.detached);
+      updateLayout();
+    } else if (mouseButton == LEFT && width < 720 && !controlWindow.detached && mouseX >= width - 224) {
+      compactControls = !compactControls;
+      updateLayout();
+    }
+    return;
+  }
   if (gui != null && gui.isOverPanel(mouseX, mouseY)) {
     return;
   }
@@ -417,6 +476,7 @@ void mouseReleased() {
 }
 
 void mouseWheel(MouseEvent event) {
+  if (gui.isOverPanel(mouseX, mouseY)) return;
   zoomFactor *= pow(1.1f, -event.getCount());
   zoomFactor = constrain(zoomFactor, 0.3f, 6.0f);
 }
@@ -467,7 +527,7 @@ void selfTestTick() {
     case 0:
       selfTestDefaults();
       saveShot("app-default.png");
-      gui.sWaveCount.setValue(0);
+      gui.cp5.getController("uiWaveCount").setValue(0);
       selfTestStage = 1;
       selfTestStamp = frameCount;
       break;
@@ -475,9 +535,9 @@ void selfTestTick() {
       if (frameCount - selfTestStamp > 5) {
         selfTestWaveZero();
         saveShot("app-wave-0.png");
-        gui.sWaveDepth.setValue(0.08f);
-        gui.sWaveCount.setValue(8);
-        gui.sTwist.setValue(60);
+        gui.cp5.getController("uiWaveDepth").setValue(0.08f);
+        gui.cp5.getController("uiWaveCount").setValue(8);
+        gui.cp5.getController("uiTwist").setValue(60);
         selfTestStage = 2;
         selfTestStamp = frameCount;
       }

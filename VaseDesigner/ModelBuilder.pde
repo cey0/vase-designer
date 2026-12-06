@@ -30,6 +30,10 @@ class ModelBuilder {
   void rebuild() {
     soup.clear();
     segmentCount = constrain(params.radialSegments, 3, 512);
+    int sides = BASE_SIDES[params.baseShape];
+    if (sides > 0) {
+      segmentCount = min(512 / sides, (segmentCount + sides - 1) / sides) * sides;
+    }
     ringCount = constrain(params.heightSegments, 2, 128);
     buildVertices();
     buildTriangles();
@@ -52,13 +56,15 @@ class ModelBuilder {
       for (int j = 0; j < segmentCount; j++) {
         float theta = j * TWO_PI / segmentCount;
 
-        float rOuter = generator.radiusAt(theta, t);
-        outerRings[i][j] = new PVector(rOuter * cos(theta), rOuter * sin(theta), z);
+        float outerAngle = generator.sampleAngle(theta, t);
+        float rOuter = generator.radiusAt(outerAngle, t);
+        outerRings[i][j] = new PVector(rOuter * cos(outerAngle), rOuter * sin(outerAngle), z);
 
         // Inner radius = outer radius at the same height minus the wall thickness.
-        float rOuterSameZ = generator.radiusAt(theta, tInner);
+        float innerAngle = generator.sampleAngle(theta, tInner);
+        float rOuterSameZ = generator.radiusAt(innerAngle, tInner);
         float rInner = max(0.3f, rOuterSameZ - wall);
-        innerRings[i][j] = new PVector(rInner * cos(theta), rInner * sin(theta), zInner);
+        innerRings[i][j] = new PVector(rInner * cos(innerAngle), rInner * sin(innerAngle), zInner);
       }
     }
 

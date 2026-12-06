@@ -12,8 +12,8 @@ directly.
 | --- | --- |
 | `settings()` | `size(1180, 820, P3D)` |
 | `setup()` | creates parameters, generator, builder, exporter, camera, panel, fonts; rebuilds once; reads `VD_SELFTEST` / `VD_SHOT` |
-| `draw()` | poll GUI, rebuild if needed, render model, overlay, panel |
-| `pollGui()` | applies GUI changes; returns `true` when a parameter changed |
+| `draw()` | apply control actions, rebuild if needed, render model, overlay, panel |
+| `applyGuiActions()` | applies reset requests, rebuilds after parameter changes, then handles export |
 | `rebuildMesh()` | `builder.rebuild()` + refresh plan image |
 | `drawModelScene()` | view matrix: translate, quaternion, zoom, Z-up rotation |
 | `drawModel()` | 72 strips + 2 fans |
@@ -113,10 +113,9 @@ classes and rejects static methods there.
 
 | Member | Purpose |
 | --- | --- |
-| `sBaseRadius … sWall` | the seven sliders |
+| `settings` | shared slider ranges, labels, precision, and parameter bindings |
 | `bResetParams`, `bExportStl`, `bResetView` | the three buttons |
-| `poll()` | reads every controller, writes parameters, bumps the revision, returns “changed” |
-| `readButtons()` | turns a button press into a one-shot request flag |
+| ControlP5 listeners | apply slider changes and set one-shot action flags from button clicks |
 | `syncFromParams()` | pushes parameters back into the sliders (used after reset) |
 | `isOverPanel(x, y)` | lets the sketch ignore drags that start over the panel |
 | `draw()` | dock fill and rules, `cp5.draw()`, then the label and number text |

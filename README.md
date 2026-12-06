@@ -58,7 +58,20 @@ press Run: the sketch runs in Java Mode with the P3D renderer.
 
 ## 4. Controls
 
-### Sliders (right panel)
+### Vase profile and window layout
+
+Choose **Bulat**, **Segitiga**, **Kotak**, or **Heksagon** under **Profil vas**.
+The selected polygon runs from the base to the lip. The wave controls add ribs
+above the flat base, and **Twist** rotates the profile along the height.
+**Bulat** uses the original round wave profile.
+
+Resize the sketch window to fit your screen. On narrow windows, use **Kontrol**
+and **Preview** in the top bar to switch between the two views. **Pisahkan kontrol**
+opens an independent Java Swing control window and gives the 3D preview the full
+sketch width. Close the control window or click **Gabungkan kontrol** to dock it
+again. Both layouts edit the same vase.
+
+### Sliders
 
 | Slider | Range | Default | Effect |
 | --- | --- | --- | --- |
@@ -86,8 +99,7 @@ press Run: the sketch runs in Java Mode with the P3D renderer.
 | Drag starting over the panel | does nothing — the panel owns the mouse |
 | Scroll wheel | zoom (clamped 0.3× – 6×) |
 
-Every slider change bumps `ShapeParameters.revision` and makes the next frame
-rebuild the mesh; the status line shows `Rebuilding` and then `Mesh ready`.
+A parameter change rebuilds the mesh before the next preview or export.
 
 ## 5. Exporting
 

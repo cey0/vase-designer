@@ -20,18 +20,44 @@ class ShapeGenerator {
 
   // Radius of the polar outline at the given angle (metres -> millimetres, no scaling).
   float getR(float angle) {
+    if (params.baseShape != 0) {
+      return params.baseRadiusMm * polygonScale(angle);
+    }
     float wave = waveFactor(angle);
     return max(1.5f, params.baseRadiusMm * (1 + wave));
   }
 
+  // Ray intersection with a regular polygon whose first corner is at angle zero.
+  float polygonScale(float angle) {
+    float sector = TWO_PI / BASE_SIDES[params.baseShape];
+    float halfSector = sector * 0.5f;
+    float fromEdgeNormal = angle - floor(angle / sector) * sector - halfSector;
+    return cos(halfSector) / cos(fromEdgeNormal);
+  }
+
   // Radius of the outer surface at angle theta and height fraction t (0 = base, 1 = lip).
   float radiusAt(float theta, float t) {
-    float angle = theta + radians(params.twistDegrees) * t;
-    float waveScale = getR(angle) / max(0.001f, params.baseRadiusMm);
+    float angle = theta + twistAt(t);
     float smooth = t * t * (3 - 2 * t);
+    float waveScale;
+    if (params.baseShape == 0) {
+      waveScale = getR(angle) / max(0.001f, params.baseRadiusMm);
+    } else {
+      // Keep the corners from base to lip. Fade in the ribs above the flat base.
+      waveScale = polygonScale(angle) * (1 + smooth * waveFactor(angle));
+    }
     float profile = lerp(params.baseRadiusMm, params.topRadiusMm, smooth);
     float belly = 1 + params.bulge * 0.40f * sin(PI * t);
     return max(1.5f, profile * waveScale * belly);
+  }
+
+  float twistAt(float t) {
+    return radians(params.twistDegrees) * t;
+  }
+
+  // Sample in the polygon's local frame so twisting never skips its corners.
+  float sampleAngle(float angle, float t) {
+    return params.baseShape == 0 ? angle : angle - twistAt(t);
   }
 
   // Outer radius evaluated at a height above the base, expressed in millimetres.

@@ -3,7 +3,12 @@
 // Every GUI change writes into one of these fields and calls bumpRevision(),
 // so the rest of the program can rebuild the mesh exactly once per change.
 
+final String[] BASE_SHAPES = {"Bulat", "Segitiga", "Kotak", "Heksagon"};
+final int[] BASE_SIDES = {0, 3, 4, 6};
+
 class ShapeParameters {
+  int baseShape = 0;
+
   float baseRadiusMm = 55;
   float topRadiusMm = 38;
   float heightMm = 150;
@@ -22,6 +27,7 @@ class ShapeParameters {
   String lastError = "";
 
   void resetDefaults() {
+    baseShape = 0;
     baseRadiusMm = 55;
     topRadiusMm = 38;
     heightMm = 150;
@@ -37,6 +43,7 @@ class ShapeParameters {
   }
 
   void copyFrom(ShapeParameters other) {
+    baseShape = other.baseShape;
     baseRadiusMm = other.baseRadiusMm;
     topRadiusMm = other.topRadiusMm;
     heightMm = other.heightMm;
@@ -59,6 +66,7 @@ class ShapeParameters {
   String validate() {
     ArrayList<String> problems = new ArrayList<String>();
 
+    rangeCheck(problems, "baseShape", baseShape, 0, BASE_SHAPES.length - 1);
     rangeCheck(problems, "baseRadiusMm", baseRadiusMm, 0, 200);
     rangeCheck(problems, "topRadiusMm", topRadiusMm, 0, 200);
     rangeCheck(problems, "heightMm", heightMm, 0, 400);
